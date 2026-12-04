@@ -100,9 +100,9 @@ export const CONFIG: BeaconConfig = {
     { name: "day-monitor", repo: "Defiabell/day-monitor", tags: ["macos", "tool", "ai", "en"], homepage: "https://defiabell.github.io/day-monitor/" },
     { name: "shotsync", repo: "Defiabell/shotsync", tags: ["selfhosted", "tool", "web", "en"], homepage: "https://shotsync-demo.defiabell.com" },
     { name: "screen-coach", repo: "Defiabell/screen-coach", tags: ["macos", "tool", "ai", "zh"], homepage: "https://screen-coach.defiabell.com" },
-    { name: "shiling", repo: "Defiabell/shiling", tags: ["game", "web", "zh"], homepage: "https://shiling.defiabell.com" },
+    { name: "shiling", repo: "Defiabell/shiling", tags: ["game", "web", "zh"], homepage: "https://food-spirits.defiabell.com" },
     { name: "yixi", repo: "Defiabell/yixi", tags: ["selfhosted", "tool", "web", "en"], homepage: "https://yixi.defiabell.com" },
-    { name: "geshuo", repo: "Defiabell/geshuo", tags: ["web", "zh", "ai"], homepage: "https://geshuo.defiabell.com" },
+    { name: "geshuo", repo: "Defiabell/geshuo", tags: ["web", "zh", "ai"], homepage: "https://crosstalk.defiabell.com" },
     // No homepage: it ships as a downloadable app, not a site, and the homepage
     // check treats an absent configHomepage as "na" rather than a todo.
     // Tagged zh (not en) for the same reason screen-coach is — the README is
@@ -112,7 +112,7 @@ export const CONFIG: BeaconConfig = {
     { name: "beacon", repo: "Defiabell/beacon", tags: ["tool", "web", "selfhosted", "en"], homepage: "https://beacon.defiabell.com" },
     // Public since 2026-10-19; the other autumn sites (randeng, kaogu, lost,
     // fanyi, shouye) live in private repos, so they only appear as hosts below.
-    { name: "yilian", repo: "Defiabell/yilian", tags: ["web", "zh", "tool"], homepage: "https://yilian.defiabell.com" }
+    { name: "yilian", repo: "Defiabell/yilian", tags: ["web", "zh", "tool"], homepage: "https://workout.defiabell.com" }
   ],
   // siteTag (not site_token) — the internal id RUM's GraphQL filters on.
   sites: [
@@ -129,17 +129,21 @@ export const CONFIG: BeaconConfig = {
     {
       name: "defiabell.com（全域）", host: "defiabell.com", siteTag: "2f684bb019964ffda60ebf040fcb010a",
       hosts: [
-        "defiabell.com", "island.defiabell.com", "yilian.defiabell.com", "yixi.defiabell.com",
-        "mythmesh.defiabell.com", "geshuo.defiabell.com", "shiling.defiabell.com", "gulliver.defiabell.com",
+        "defiabell.com", "island.defiabell.com", "workout.defiabell.com", "yixi.defiabell.com",
+        "mythmesh.defiabell.com", "crosstalk.defiabell.com", "food-spirits.defiabell.com", "gulliver.defiabell.com",
         "shotsync-demo.defiabell.com", "beacon.defiabell.com", "screen-coach.defiabell.com", "comments.defiabell.com",
         // Added 2026-10-29: the late-October launches (private repos, sites only).
-        "randeng.defiabell.com", "kaogu.defiabell.com", "lost.defiabell.com", "fanyi.defiabell.com", "shouye.defiabell.com",
+        "lantern.defiabell.com", "kaogu.defiabell.com", "lost.defiabell.com", "fanyi.defiabell.com", "nightwatch.defiabell.com",
         // Added 2026-11-19: 离谱专利馆 (private repo Defiabell/zhuanli, Pages project zhuanli).
-        "zhuanli.defiabell.com",
+        "patents.defiabell.com",
         // Added 2026-11-19: 烟花 (private repo Defiabell/yanhua, Pages project yanhua).
-        "yanhua.defiabell.com",
+        "fireworks.defiabell.com",
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
-        "huo.defiabell.com"
+        "campfire.defiabell.com"
+        // 2026-12-04: fifteen pinyin subdomains were renamed to English words (patents, campfire,
+        // fireworks, workout, crosstalk, food-spirits, lantern, nightwatch above). The old hosts
+        // 301 to the new ones through the Worker `subdomain-redirects`; their history stays in
+        // site_daily under the old names.
       ]
     }
   ]

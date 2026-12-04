@@ -614,7 +614,7 @@ afterAll(() => vi.useRealTimers());
 // test below pins: before the collector has ever run, the per-site AI count
 // is null, not a zero nobody measured.
 describe("site referrals (AI answer engines)", () => {
-  const SHILING_HOST = "shiling.defiabell.com"; // shiling's homepage, under the zone-level site
+  const SHILING_HOST = "food-spirits.defiabell.com"; // shiling's homepage, under the zone-level site
 
   it("reports null AI referrals and an empty site-surface breakdown before any referrer row exists", async () => {
     const res = await call("GET", "/api/overview");
