@@ -129,22 +129,21 @@ export const CONFIG: BeaconConfig = {
     {
       name: "defiabell.com（全域）", host: "defiabell.com", siteTag: "2f684bb019964ffda60ebf040fcb010a",
       hosts: [
-        "defiabell.com", "island.defiabell.com", "workout.defiabell.com", "yixi.defiabell.com",
+        "defiabell.com", "island.defiabell.com", "workout.defiabell.com", "breathe.defiabell.com",
         "mythmesh.defiabell.com", "crosstalk.defiabell.com", "food-spirits.defiabell.com", "gulliver.defiabell.com",
         "shotsync-demo.defiabell.com", "beacon.defiabell.com", "screen-coach.defiabell.com", "comments.defiabell.com",
         // Added 2026-10-29: the late-October launches (private repos, sites only).
-        "lantern.defiabell.com", "kaogu.defiabell.com", "lost.defiabell.com", "fanyi.defiabell.com", "nightwatch.defiabell.com",
+        "lantern.defiabell.com", "relics.defiabell.com", "lost.defiabell.com", "translate.defiabell.com", "nightwatch.defiabell.com",
         // Added 2026-11-19: 离谱专利馆 (private repo Defiabell/zhuanli, Pages project zhuanli).
         "patents.defiabell.com",
         // Added 2026-11-19: 烟花 (private repo Defiabell/yanhua, Pages project yanhua).
         "fireworks.defiabell.com",
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
-        "campfire.defiabell.com",
-        // Added 2026-12-05: the last five pinyin hosts got English names too. These sites had been
-        // shared in public, so the old hosts (yixi, kaogu, fanyi above, plus fangzhi and tingyu)
-        // keep serving the same site with no redirect and stay in this list.
-        "breathe.defiabell.com", "relics.defiabell.com", "translate.defiabell.com",
-        "chronicle.defiabell.com", "rain.defiabell.com", "fangzhi.defiabell.com", "tingyu.defiabell.com"
+        "campfire.defiabell.com"
+        // 2026-12-05: the last five pinyin hosts got English names too (breathe, relics, translate
+        // above; chronicle and rain, like fangzhi and tingyu before them, are not listed). These
+        // sites had been shared in public, so the old hosts keep serving the same pages with no
+        // redirect and canonicalise to the new ones: aliases, so they are not audited as pages.
         // 2026-12-04: fifteen pinyin subdomains were renamed to English words (patents, campfire,
         // fireworks, workout, crosstalk, food-spirits, lantern, nightwatch above). The old hosts
         // 301 to the new ones through the Worker `subdomain-redirects`; their history stays in

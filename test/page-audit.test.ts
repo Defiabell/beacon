@@ -341,7 +341,7 @@ describe("collectPageAuditInput", () => {
 });
 
 describe("runPageAudit todo lifecycle", () => {
-  const KEY = "kaogu.defiabell.com";
+  const KEY = "relics.defiabell.com";
   const shardOf = (key: string) => pageAuditShards().findIndex(s => s.some(t => t.key === key));
 
   it("files results under the page key and opens a todo carrying the current value; a fix closes it", async () => {
