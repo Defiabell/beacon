@@ -101,7 +101,7 @@ export const CONFIG: BeaconConfig = {
     { name: "shotsync", repo: "Defiabell/shotsync", tags: ["selfhosted", "tool", "web", "en"], homepage: "https://shotsync-demo.defiabell.com" },
     { name: "screen-coach", repo: "Defiabell/screen-coach", tags: ["macos", "tool", "ai", "zh"], homepage: "https://screen-coach.defiabell.com" },
     { name: "shiling", repo: "Defiabell/shiling", tags: ["game", "web", "zh"], homepage: "https://food-spirits.defiabell.com" },
-    { name: "yixi", repo: "Defiabell/yixi", tags: ["selfhosted", "tool", "web", "en"], homepage: "https://yixi.defiabell.com" },
+    { name: "yixi", repo: "Defiabell/yixi", tags: ["selfhosted", "tool", "web", "en"], homepage: "https://breathe.defiabell.com" },
     { name: "geshuo", repo: "Defiabell/geshuo", tags: ["web", "zh", "ai"], homepage: "https://crosstalk.defiabell.com" },
     // No homepage: it ships as a downloadable app, not a site, and the homepage
     // check treats an absent configHomepage as "na" rather than a todo.
@@ -139,7 +139,12 @@ export const CONFIG: BeaconConfig = {
         // Added 2026-11-19: 烟花 (private repo Defiabell/yanhua, Pages project yanhua).
         "fireworks.defiabell.com",
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
-        "campfire.defiabell.com"
+        "campfire.defiabell.com",
+        // Added 2026-12-05: the last five pinyin hosts got English names too. These sites had been
+        // shared in public, so the old hosts (yixi, kaogu, fanyi above, plus fangzhi and tingyu)
+        // keep serving the same site with no redirect and stay in this list.
+        "breathe.defiabell.com", "relics.defiabell.com", "translate.defiabell.com",
+        "chronicle.defiabell.com", "rain.defiabell.com", "fangzhi.defiabell.com", "tingyu.defiabell.com"
         // 2026-12-04: fifteen pinyin subdomains were renamed to English words (patents, campfire,
         // fireworks, workout, crosstalk, food-spirits, lantern, nightwatch above). The old hosts
         // 301 to the new ones through the Worker `subdomain-redirects`; their history stays in
