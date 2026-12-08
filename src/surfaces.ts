@@ -108,8 +108,11 @@ export const SURFACES: Surface[] = [
   {
     id: "own",
     name: "自有站点",
-    note: "自己的页面之间互相跳转，包括这个面板本身。不算外部曝光，单列出来是为了不让它混进其他格子。",
-    hosts: ["defiabell.com", "defiabell.github.io", "defiabell.pages.dev", "shiling.pages.dev", "workers.dev"]
+    note: "自己的页面之间互相跳转，包括这个面板本身和本地开发时打开的页面。不算外部曝光，单列出来是为了不让它混进其他格子。",
+    // localhost / 127.0.0.1: a page under local development that links to or iframes a live
+    // site (the phone page's own tests embed every site). Measured 2026-12-08: 30 views in
+    // 30 days, all from the owner's machine, and they were showing up as an outside referrer.
+    hosts: ["defiabell.com", "defiabell.github.io", "defiabell.pages.dev", "shiling.pages.dev", "workers.dev", "localhost", "127.0.0.1"]
   }
 ];
 

@@ -141,9 +141,10 @@ export const CONFIG: BeaconConfig = {
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
         "campfire.defiabell.com"
         // 2026-12-05: the last five pinyin hosts got English names too (breathe, relics, translate
-        // above; chronicle and rain, like fangzhi and tingyu before them, are not listed). These
-        // sites had been shared in public, so the old hosts keep serving the same pages with no
-        // redirect and canonicalise to the new ones: aliases, so they are not audited as pages.
+        // above; chronicle and rain, like fangzhi and tingyu before them, are not listed). From
+        // 2026-12-08 fangzhi, tingyu, kaogu and fanyi 301 to the new hosts through
+        // `subdomain-redirects` like the fifteen below; yixi still serves the same pages as
+        // breathe (iOS Shortcuts call it directly) and canonicalises to it.
         // 2026-12-04: fifteen pinyin subdomains were renamed to English words (patents, campfire,
         // fireworks, workout, crosstalk, food-spirits, lantern, nightwatch above). The old hosts
         // 301 to the new ones through the Worker `subdomain-redirects`; their history stays in

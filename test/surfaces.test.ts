@@ -12,6 +12,13 @@ const peak = (referrer: string, views: number, uniques: number, firstSeen = "202
 });
 
 describe("classifyReferrer", () => {
+  it("counts local development pages as our own, not as an outside referrer", () => {
+    expect(classifyReferrer("127.0.0.1")).toBe("own");
+    expect(classifyReferrer("localhost")).toBe("own");
+    expect(classifyReferrer("demo-shouji.defiabell.workers.dev")).toBe("own");
+    expect(classifyReferrer("127.0.0.10")).toBeNull();
+  });
+
   it("recognises AI answer engines", () => {
     expect(classifyReferrer("chatgpt.com")).toBe("ai");
     expect(classifyReferrer("www.perplexity.ai")).toBe("ai");
