@@ -8,9 +8,8 @@ export const COLLECT_CRON = "0,10,20,30,35,40,45,50,55 1 * * *";
 // room for two more projects before a fourth minute is needed.
 export const AUDIT_MINUTES: readonly number[] = [30, 40, 50];
 // The page-level SEO audit (src/audit/page-run.ts), on the five-minute marks
-// between the repo-audit shards: 21 pages at 6 subrequests worst case each
-// (2026-11-22) is 8 + 8 + 5 pages, so the third slot has room for three more
-// sites before a fourth minute is needed.
+// between the repo-audit shards. pageAuditShards budgets homepage fetches,
+// sampled articles and legacy URLs together against each slot's limit.
 export const SEO_MINUTES: readonly number[] = [35, 45, 55];
 
 // Previous expressions, accepted at their original slots while a trigger

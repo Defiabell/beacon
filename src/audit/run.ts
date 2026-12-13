@@ -1,10 +1,10 @@
-import type { Env, CheckResult } from "../types";
+import type { Env } from "../types";
 import type { ProjectConfig } from "../config";
 import type { FetchFn } from "../collect/github";
 import { ghHeaders } from "../collect/github";
 import { CONFIG } from "../config";
 import { AUDIT_MINUTES } from "../schedule";
-import { upsertAuditResults, insertTodoIfNew, reopenTodoByTitle, closeTodoByTitle } from "../db";
+import { upsertAuditResults } from "../db";
 import type { RepoAuditInput, WellKnownFile, WellKnownProbe } from "./checks";
 import { runRepoChecks, todoTitle } from "./checks";
 
@@ -456,53 +456,11 @@ export async function runAudit(
     try {
       const input = await collectAuditInput(env.GITHUB_TOKEN, project, fetchFn);
       const results = runRepoChecks(input);
-      await applyAuditResults(env.DB, project.name, results, checkId => todoTitle(checkId, input), checkedAt);
+      await upsertAuditResults(env.DB, project.name, results, checkedAt, checkId => todoTitle(checkId, input));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       failures.push(`${project.repo}: ${msg}`);
     }
   }
   if (failures.length > 0) throw new Error(failures.join("; "));
-}
-
-// Lands one audited subject's results and keeps its todos in step with them:
-// a failing check gets an open todo carrying the latest finding, a passing one
-// closes it. Shared by the repo audit above and the page audit (./page-run.ts).
-export async function applyAuditResults(
-  db: D1Database,
-  project: string,
-  results: CheckResult[],
-  titleFor: (checkId: string) => string,
-  checkedAt: string
-): Promise<void> {
-  await upsertAuditResults(db, project, results, checkedAt);
-  for (const result of results) {
-    const title = titleFor(result.checkId);
-    if (result.status === "fail") {
-      await insertTodoIfNew(db, {
-        project,
-        source: "audit",
-        title,
-        priority: result.priority,
-        status: "open",
-        detail: result.detail
-      });
-      // insertTodoIfNew is a no-op when a row with this title already
-      // exists — including one that was closed on an earlier run — so a
-      // regressed check needs this second call to bring the todo back.
-      // Together the pair is "make sure an open todo exists for this
-      // failing check", which is the actual invariant. It also refreshes the
-      // stored detail, which may have changed while the title did not.
-      await reopenTodoByTitle(db, project, "audit", title, result.detail);
-    } else if (result.status === "pass") {
-      // The check that generated this todo (if any) now passes — close it.
-      // Safe to call unconditionally: it's a no-op UPDATE when no open todo
-      // with this exact title exists. Relies on the title being STABLE per
-      // (project, checkId) regardless of check-specific detail (e.g.
-      // readme-links no longer embeds the broken-link list in the title) —
-      // otherwise this title wouldn't match the row insertTodoIfNew created
-      // on an earlier failing run with a different detail.
-      await closeTodoByTitle(db, project, "audit", title, checkedAt);
-    }
-  }
 }

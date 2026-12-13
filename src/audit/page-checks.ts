@@ -2,7 +2,7 @@ import type { CheckResult } from "../types";
 import type { PageAuditException } from "../config";
 
 // Page-level SEO checks: what a crawler sees in a site's server-rendered
-// homepage and its sitemap. The repo checks in ./checks.ts only cover projects
+// homepage, its sitemap and selected articles. The repo checks in ./checks.ts only cover projects
 // with a GitHub repo; most of this fleet's sites live in private repos, so
 // these run per site (see ./page-run.ts for which sites and how they are
 // sharded). Same contract as the repo checks: pure functions over what was
@@ -19,7 +19,15 @@ export const PAGE_CHECK_IDS = [
   "seo-text",
   "seo-sitemap"
 ] as const;
+export const CONTENT_CHECK_IDS = [
+  "seo-content-status",
+  "seo-content-canonical",
+  "seo-content-title",
+  "seo-content-copy",
+  "seo-content-draft"
+] as const;
 export type PageCheckId = (typeof PAGE_CHECK_IDS)[number];
+type CheckId = PageCheckId | (typeof CONTENT_CHECK_IDS)[number] | "seo-content-redirect";
 
 // One page the audit looks at. `key` is what the results and todos are filed
 // under: the hostname, or hostname + path for a homepage that lives under a
@@ -31,6 +39,7 @@ export interface PageTarget {
   // page's own host; an exception can point an alias at its primary address.
   expectedHost: string;
   exception: PageAuditException;
+  content?: { previousUrl?: string };
 }
 
 // One response, reduced to what a check needs. `status` null means the fetch
@@ -40,6 +49,7 @@ export interface FetchedResource {
   url: string;
   status: number | null;
   contentType: string | null;
+  location?: string | null;
   body?: string;
   error?: string;
 }
@@ -51,6 +61,7 @@ export interface PageAuditInput {
   // null when the page has no og:image tag (or the tag is not an absolute URL),
   // so there was nothing to fetch.
   ogImage: FetchedResource | null;
+  previous?: FetchedResource | null;
 }
 
 // ---- parsing ---------------------------------------------------------------
@@ -96,6 +107,13 @@ function stripNonContent(html: string): string {
     .replace(/<(script|style|template|noscript|svg)\b[\s\S]*?<\/\1\s*>/gi, " ");
 }
 
+function canonicalHrefs(markup: string): string[] {
+  const head = markup.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/i)?.[1] ?? markup;
+  return tags(head, "link")
+    .filter(l => (l.rel ?? "").toLowerCase().split(/\s+/).includes("canonical"))
+    .map(l => (l.href ?? "").trim());
+}
+
 export interface PageFacts {
   title: string | null;
   description: string | null;
@@ -123,16 +141,13 @@ function jsonLdTypes(value: unknown, out: Set<string>): void {
 export function parsePage(html: string): PageFacts {
   // Comments first, so a commented-out <title> or <h1> does not count.
   const noComments = html.replace(/<!--[\s\S]*?-->/g, " ");
-  const titleMatch = noComments
-    .replace(/<svg\b[\s\S]*?<\/svg\s*>/gi, " ") // an inline SVG's <title> is a tooltip, not the page title
-    .match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i);
-  const metas = tags(noComments, "meta");
+  const markup = stripNonContent(noComments);
+  const titleMatch = markup.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i);
+  const metas = tags(markup, "meta");
   const description = metas.find(m => (m.name ?? "").toLowerCase() === "description")?.content ?? null;
   const ogImage =
     metas.find(m => (m.property ?? "").toLowerCase() === "og:image" || (m.name ?? "").toLowerCase() === "og:image")?.content ?? null;
-  const canonicals = tags(noComments, "link")
-    .filter(l => (l.rel ?? "").toLowerCase().split(/\s+/).includes("canonical"))
-    .map(l => l.href ?? "");
+  const canonicals = canonicalHrefs(markup);
 
   const jsonLd = { count: 0, errors: [] as string[], types: [] as string[] };
   const types = new Set<string>();
@@ -149,7 +164,7 @@ export function parsePage(html: string): PageFacts {
 
   // Visible text = the body with every non-rendered element and every tag
   // removed. The <head> goes too, so the <title> does not count as content.
-  const body = stripNonContent(noComments).replace(/<head\b[\s\S]*?<\/head\s*>/i, " ");
+  const body = markup.replace(/<head\b[\s\S]*?<\/head\s*>/i, " ");
   const h1Count = (body.match(/<h1\b/gi) ?? []).length;
   const text = collapse(body.replace(/<[^>]*>/g, " "));
 
@@ -220,7 +235,7 @@ export const MIN_TEXT_BYTES = 800;
 
 // ---- checks ----------------------------------------------------------------
 
-const PRIORITY: Record<PageCheckId, 1 | 2 | 3> = {
+const PRIORITY: Record<CheckId, 1 | 2 | 3> = {
   "seo-title": 1,
   "seo-canonical": 1,
   "seo-text": 1,
@@ -228,10 +243,16 @@ const PRIORITY: Record<PageCheckId, 1 | 2 | 3> = {
   "seo-h1": 2,
   "seo-og-image": 2,
   "seo-sitemap": 2,
-  "seo-jsonld": 3
+  "seo-jsonld": 3,
+  "seo-content-status": 1,
+  "seo-content-canonical": 1,
+  "seo-content-title": 2,
+  "seo-content-copy": 2,
+  "seo-content-draft": 1,
+  "seo-content-redirect": 1
 };
 
-function result(checkId: PageCheckId, status: CheckResult["status"], detail: string): CheckResult {
+function result(checkId: CheckId, status: CheckResult["status"], detail: string): CheckResult {
   return { checkId, status, priority: PRIORITY[checkId], detail };
 }
 
@@ -240,7 +261,7 @@ function quote(s: string, max = 60): string {
 }
 
 function isUnverifiable(r: FetchedResource): boolean {
-  return r.status === null || r.status >= 500;
+  return r.status === null || r.status === 408 || r.status === 429 || r.status >= 500;
 }
 
 function isHtml(contentType: string | null): boolean {
@@ -277,6 +298,7 @@ function checkCanonical(facts: PageFacts, page: FetchedResource, expectedHost: s
   const hrefs = [...new Set(facts.canonicals)];
   if (hrefs.length === 0) return result("seo-canonical", "fail", `no <link rel="canonical"> (want one on ${expectedHost})`);
   if (hrefs.length > 1) return result("seo-canonical", "fail", `${hrefs.length} different canonicals: ${hrefs.join(", ")}`);
+  if (!hrefs[0]) return result("seo-canonical", "fail", "canonical href is empty");
   const host = hostOf(hrefs[0], page.url);
   if (host === null) return result("seo-canonical", "fail", `canonical is not a URL: ${quote(hrefs[0])}`);
   if (host !== expectedHost) return result("seo-canonical", "fail", `canonical -> ${hrefs[0]} (want host ${expectedHost})`);
@@ -339,7 +361,9 @@ export function checkSitemap(sitemap: FetchedResource | null, expectedHost: stri
   if (withQuery.length) problems.push(`${withQuery.length} URL(s) with a query string: ${sample(withQuery)}`);
   // A sitemap may only list URLs on its own host; Google drops the rest, and
   // an old *.pages.dev address listed here is a duplicate being advertised.
-  const offHost = facts.locs.filter(u => hostOf(u) !== expectedHost);
+  // Avoid constructing thousands of URLs for a large, same-origin sitemap.
+  const prefix = `https://${expectedHost}/`;
+  const offHost = facts.locs.filter(u => !u.startsWith(prefix) && hostOf(u) !== expectedHost);
   if (offHost.length) problems.push(`${offHost.length} URL(s) not on ${expectedHost}: ${sample(offHost)}`);
   if (problems.length) return result("seo-sitemap", "fail", `${path}: ${problems.join("; ")}`);
   return result(
@@ -351,6 +375,88 @@ export function checkSitemap(sitemap: FetchedResource | null, expectedHost: stri
   );
 }
 
+function resolvesTo(value: string | null | undefined, base: string, expected: string): boolean {
+  if (!value?.trim()) return false;
+  try {
+    return new URL(value, base).href === expected;
+  } catch {
+    return false;
+  }
+}
+
+// A short entry can be complete without any homepage metadata or minimum
+// word count. Check the article itself, including common Markdown duplication
+// (a second h1 and a copy of the lead inside the rendered Markdown).
+function checkContentPage({ target, page }: PageAuditInput): CheckResult[] {
+  if (!page || isUnverifiable(page)) {
+    const reason = !page ? "page was not fetched" : page.error ?? `HTTP ${page.status}`;
+    return CONTENT_CHECK_IDS.map(id => result(id, "na", reason));
+  }
+  if (page.status !== 200 || !isHtml(page.contentType)) {
+    const reason = `expected HTML at ${target.url}, got HTTP ${page.status} (${page.contentType ?? "no content-type"})`;
+    return CONTENT_CHECK_IDS.map(id => result(id, id === "seo-content-status" ? "fail" : "na", reason));
+  }
+  const markup = stripNonContent(page.body ?? "");
+  const hrefs = canonicalHrefs(markup);
+  const canonical = hrefs.length === 1 && resolvesTo(hrefs[0], page.url, target.url);
+  const body = markup.replace(/<head\b[\s\S]*?<\/head\s*>/i, " ");
+  const main = (body.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] ?? body)
+    .replace(/<(nav|aside|footer)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const plain = (s: string) => collapse(s.replace(/<[^>]*>/g, ""));
+  // A shell can render its headings and controls before loading the article.
+  // Accept even a short note in a div, list or table without requiring a <p>.
+  const prose = main.replace(/<(h[1-6]|button|select|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+  if (!plain(prose)) {
+    return CONTENT_CHECK_IDS.map(id => result(id, id === "seo-content-status" ? "fail" : "na", "no article text in server HTML"));
+  }
+  const headings: string[] = [];
+  const h1s: string[] = [];
+  const paragraphs = new Set<string>();
+  let repeated = "";
+  for (const [, tag, inner] of main.matchAll(/<(h[1-6]|p)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
+    const text = plain(inner).replace(/\s/g, "");
+    if (tag.toLowerCase() === "p") {
+      // Ignore short UI labels. Compare complete paragraphs, never fragments or quotations inside them.
+      if (text.length < 16) continue;
+      if (!repeated && paragraphs.has(text)) repeated = text;
+      paragraphs.add(text);
+    } else {
+      headings.push(text);
+      if (tag.toLowerCase() === "h1") h1s.push(text);
+    }
+  }
+  const single = h1s.length === 1 && !!h1s[0] && headings.filter(h => h === h1s[0]).length === 1;
+  const draft = plain(main).replace(/\s/g, "").match(/待运营者在审核台挑选定稿|批量候选生成的变体之一/)?.[0];
+  return [
+    result("seo-content-status", "pass", "HTTP 200 HTML with article text"),
+    result("seo-content-canonical", canonical ? "pass" : "fail",
+      canonical ? target.url : `expected one canonical for ${target.url}, got ${quote(hrefs.join(", "))}`),
+    result("seo-content-title", single ? "pass" : "fail",
+      single ? quote(h1s[0]) : `${h1s.length} h1(s), expected one non-empty, unique heading: ${quote(h1s.join(", "))}`),
+    result("seo-content-copy", repeated ? "fail" : "pass",
+      repeated ? `repeated paragraph: ${quote(repeated)}` : `${paragraphs.size} distinct long paragraph(s)`),
+    result("seo-content-draft", draft ? "fail" : "pass",
+      draft ? `draft marker: ${quote(draft)}` : "no pending editorial marker")
+  ];
+}
+
+function runContentChecks(input: PageAuditInput): CheckResult[] {
+  const checks = checkContentPage(input);
+  const { target, previous } = input;
+  const old = target.content?.previousUrl;
+  if (!old) return checks;
+  // The old URL is independent evidence, even if today's destination is down.
+  if (!previous || isUnverifiable(previous)) {
+    const reason = !previous ? "not fetched" : previous.error ?? `HTTP ${previous.status}`;
+    checks.push(result("seo-content-redirect", "na", `${old} (${reason})`));
+  } else {
+    const ok = (previous.status === 301 || previous.status === 308) && resolvesTo(previous.location, old, target.url);
+    checks.push(result("seo-content-redirect", ok ? "pass" : "fail",
+      `${old} -> ${previous.status} ${previous.location ?? "no Location"}${ok ? "" : ` (want 301/308 to ${target.url})`}`));
+  }
+  return checks;
+}
+
 function allNa(detail: string): CheckResult[] {
   return PAGE_CHECK_IDS.map(id => result(id, "na", detail));
 }
@@ -358,6 +464,7 @@ function allNa(detail: string): CheckResult[] {
 export function runPageChecks(input: PageAuditInput): CheckResult[] {
   const { target, page } = input;
   if (target.exception.notASite) return allNa(`not a website: ${target.exception.notASite}`);
+  if (target.content) return runContentChecks(input);
   if (!page) return allNa("page was not fetched");
   // Same stance as the well-known check: a transport failure or 5xx (including
   // the 522 a Worker gets fetching a route it serves itself) is not a verdict
@@ -413,6 +520,18 @@ export function pageTodoTitle(checkId: string, key: string): string {
       return `给 ${key} 首页的服务端 HTML 补可见文字（不能只是 SPA 空壳）`;
     case "seo-sitemap":
       return `清理 ${key} 的 sitemap（非空、不带 ?、不指向别的域名）`;
+    case "seo-content-status":
+      return `让 ${key} 直接返回可读的 HTML 页面`;
+    case "seo-content-canonical":
+      return `把 ${key} 的 canonical 指向当前页面`;
+    case "seo-content-title":
+      return `让 ${key} 的正文主标题只出现一次`;
+    case "seo-content-copy":
+      return `删除 ${key} 的重复段落`;
+    case "seo-content-draft":
+      return `清理 ${key} 对外显示的待定稿提示`;
+    case "seo-content-redirect":
+      return `让旧址一步永久跳转到 ${key}`;
     default:
       throw new Error(`unknown page check id: ${checkId}`);
   }

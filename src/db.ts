@@ -1,4 +1,6 @@
 import type { WorkerDaily } from "./collect/cloudflare";
+import { CONTENT_CHECK_IDS, pageTodoTitle } from "./audit/page-checks";
+import { pageAuditTargets } from "./audit/page-targets";
 import type {
   RepoDaily,
   ReferrerRow,
@@ -316,9 +318,15 @@ export async function listAuditResults(
   return res.results;
 }
 
-// The page-level audit (src/audit/page-run.ts) files results under the page
-// key: the hostname, or hostname + path for a homepage under a path. This
-// returns every page key on one host, grouped, keys in order.
+// Removing a sample or disabling its redirect probe stops future runs. Keep
+// the old rows intact, but only count checks still scheduled by this config.
+const articles = pageAuditTargets().filter(t => t.content);
+const activeSamples = new Map<string, string[]>([...CONTENT_CHECK_IDS, "seo-content-redirect"].map(id => [
+  id, articles.filter(t => id !== "seo-content-redirect" || t.content?.previousUrl).map(t => t.key)
+]));
+
+// The page-level audit files results under the hostname, plus the path for
+// articles and project homepages. Group active results in page-key order.
 export async function listPageAuditResults(
   db: D1Database,
   host: string
@@ -332,7 +340,10 @@ export async function listPageAuditResults(
     .bind(host)
     .all<CheckResult & { checkedAt: string; key: string }>();
   const groups = new Map<string, (CheckResult & { checkedAt: string })[]>();
-  for (const { key, ...r } of res.results) groups.set(key, [...(groups.get(key) ?? []), r]);
+  for (const { key, ...r } of res.results) {
+    if (r.checkId.startsWith("seo-content-") && !activeSamples.get(r.checkId)?.includes(key)) continue;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
   return [...groups].map(([key, results]) => ({ key, results }));
 }
 
@@ -345,11 +356,14 @@ export async function getSitePvSum(db: D1Database, days: number, today = new Dat
   return row?.total ?? null;
 }
 
+// One D1 batch per subject keeps results and derived todos atomic, and avoids
+// spending a query round trip for each passing check in a large SEO shard.
 export async function upsertAuditResults(
   db: D1Database,
   project: string,
   results: CheckResult[],
-  checkedAt: string
+  checkedAt: string,
+  titleFor?: (checkId: string) => string
 ): Promise<void> {
   if (results.length === 0) return;
   const stmt = db.prepare(
@@ -358,7 +372,26 @@ export async function upsertAuditResults(
      ON CONFLICT (project, check_id) DO UPDATE SET
        status=excluded.status, detail=excluded.detail, priority=excluded.priority, checked_at=excluded.checked_at`
   );
-  await db.batch(results.map(r => stmt.bind(project, r.checkId, r.status, r.detail, r.priority, checkedAt)));
+  const batch = results.map(r => stmt.bind(project, r.checkId, r.status, r.detail, r.priority, checkedAt));
+  if (titleFor) {
+    // The title is stable. A regression reopens the same row, even if it was
+    // manually closed, and replaces only the finding. An n/a leaves it alone.
+    const open = db.prepare(
+      `INSERT INTO todos (project, source, title, priority, status, created_at, detail)
+       VALUES (?1, 'audit', ?2, ?3, 'open', datetime('now'), ?4)
+       ON CONFLICT (project, source, title) DO UPDATE SET
+         status='open', done_at=NULL, detail=excluded.detail
+       WHERE todos.status='done' OR todos.detail IS NOT excluded.detail`
+    );
+    const close = db.prepare(
+      `UPDATE todos SET status='done', done_at=?3 WHERE status='open' AND project=?1 AND source='audit' AND title=?2`
+    );
+    for (const r of results) {
+      if (r.status === "fail") batch.push(open.bind(project, titleFor(r.checkId), r.priority, r.detail));
+      if (r.status === "pass") batch.push(close.bind(project, titleFor(r.checkId), checkedAt));
+    }
+  }
+  await db.batch(batch);
 }
 
 export async function insertTodoIfNew(db: D1Database, t: Todo): Promise<void> {
@@ -368,64 +401,6 @@ export async function insertTodoIfNew(db: D1Database, t: Todo): Promise<void> {
        VALUES (?1,?2,?3,?4,?5, datetime('now'), ?6)`
     )
     .bind(t.project, t.source, t.title, t.priority, t.status, t.detail ?? null)
-    .run();
-}
-
-// The mirror of closeTodoByTitle: reopens (status='done' -> 'open',
-// done_at=NULL) a todo whose underlying check has started failing again.
-//
-// insertTodoIfNew alone cannot express this. Its INSERT OR IGNORE collides with
-// the todos_unique index on (project, source, title) and silently does nothing
-// when a row with that title already exists — including a *closed* one — so a
-// check that regressed after its todo was marked done produced no todo at all,
-// and the dashboard under-reported the real work. Observed in production:
-// shotsync's readme-links check went back to failing on 2026-08-16 while
-// /api/todos still listed exactly one open item.
-//
-// This does override a manual "done" tick on an audit-sourced todo, and that is
-// the intended contract: an audit todo is derived state, and the check — not the
-// checkbox — decides whether the work is finished.
-//
-// `detail`, when given, replaces the stored finding on the row whether it was
-// open or done: the title never changes between runs, so this is the only
-// place the todo learns that the current value moved (a title that got longer
-// but is still too short, a different broken URL).
-export async function reopenTodoByTitle(
-  db: D1Database,
-  project: string,
-  source: Todo["source"],
-  title: string,
-  detail?: string
-): Promise<void> {
-  await db
-    .prepare(`UPDATE todos SET status='open', done_at=NULL WHERE status='done' AND project=?1 AND source=?2 AND title=?3`)
-    .bind(project, source, title)
-    .run();
-  if (detail !== undefined) {
-    await db
-      .prepare(`UPDATE todos SET detail=?4 WHERE project=?1 AND source=?2 AND title=?3`)
-      .bind(project, source, title, detail)
-      .run();
-  }
-}
-
-// Closes (status='open' -> 'done', done_at=doneAt) any open todo matching this
-// exact (project, source, title) — a no-op UPDATE (0 rows affected) when no
-// such open todo exists, so callers can call it unconditionally rather than
-// checking existence first. Used by src/audit/run.ts to auto-close a todo
-// whose underlying check now passes; relies on todoTitle (src/audit/checks.ts)
-// being stable per (project, checkId) so the title matches the row an earlier
-// failing run created via insertTodoIfNew.
-export async function closeTodoByTitle(
-  db: D1Database,
-  project: string,
-  source: Todo["source"],
-  title: string,
-  doneAt: string
-): Promise<void> {
-  await db
-    .prepare(`UPDATE todos SET status='done', done_at=?4 WHERE status='open' AND project=?1 AND source=?2 AND title=?3`)
-    .bind(project, source, title, doneAt)
     .run();
 }
 
@@ -441,16 +416,27 @@ export async function setTodoStatus(
     .run();
 }
 
+// Todos store a stable title instead of a check id. Match the exact title on
+// audit rows only, so a manual action or homepage check on the same path
+// survives. Filter before LIMIT to keep retired samples out of overview slots.
+const activeSampleTodos = JSON.stringify(Object.fromEntries(
+  [...activeSamples].map(([id, keys]) => [pageTodoTitle(id, "{page}"), keys])
+));
+const CURRENT_TODO = `(status='done' OR source!='audit' OR NOT EXISTS (
+  SELECT 1 FROM json_each(?2) AS sample
+  WHERE todos.title = replace(sample.key, '{page}', todos.project)
+    AND todos.project NOT IN (SELECT value FROM json_each(sample.value))
+))`;
+
 // done_at is selected (as doneAt) alongside the rest of the columns already
 // returned here — it's always NULL for "open" rows, and populated for "done"
 // rows by setTodoStatus. Task 12's todos page needs it to show when a done
 // item was completed.
 export async function listTodos(db: D1Database, status?: "open" | "done"): Promise<Todo[]> {
-  const sql = status
-    ? `SELECT id, project, source, title, priority, status, done_at AS doneAt, detail FROM todos WHERE status=?1 ORDER BY id`
-    : `SELECT id, project, source, title, priority, status, done_at AS doneAt, detail FROM todos ORDER BY id`;
-  const stmt = status ? db.prepare(sql).bind(status) : db.prepare(sql);
-  const res = await stmt.all<Todo>();
+  const res = await db.prepare(
+    `SELECT id, project, source, title, priority, status, done_at AS doneAt, detail FROM todos
+     WHERE (?1 IS NULL OR status=?1) AND ${CURRENT_TODO} ORDER BY id`
+  ).bind(status ?? null, activeSampleTodos).all<Todo>();
   return res.results;
 }
 
@@ -461,9 +447,9 @@ export async function getTopOpenTodos(db: D1Database, limit: number): Promise<To
   const res = await db
     .prepare(
       `SELECT id, project, source, title, priority, status FROM todos
-       WHERE status='open' ORDER BY priority ASC, created_at ASC LIMIT ?1`
+       WHERE status='open' AND ${CURRENT_TODO} ORDER BY priority ASC, created_at ASC LIMIT ?1`
     )
-    .bind(limit)
+    .bind(limit, activeSampleTodos)
     .all<Todo>();
   return res.results;
 }

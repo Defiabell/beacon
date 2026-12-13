@@ -544,7 +544,7 @@ describe("runAudit", () => {
   // I2: transient-failure lifecycle. buildStub()'s shotsync README carries a
   // broken link (https://example.com/broken-page -> 404), which fails the
   // readme-links check and opens a todo. A later run where that same link now
-  // resolves should auto-close the todo (closeTodoByTitle in src/audit/run.ts)
+  // resolves should auto-close the todo (upsertAuditResults in src/db.ts)
   // rather than leaving it open forever or creating a second, parallel one.
   it("auto-closes the readme-links todo once the broken link is fixed on a later run, without leaving a stray duplicate", async () => {
     const brokenStub = buildStub();

@@ -16,6 +16,7 @@ import {
 } from "../src/audit/page-checks";
 import {
   PAGE_AUDIT_FETCHES,
+  REDIRECT_ALLOWANCE,
   collectPageAuditInput,
   pageAuditShards,
   pageAuditTargets,
@@ -268,16 +269,20 @@ describe("pageAuditTargets", () => {
 // one) — and counts them.
 function fleetStub(overrides: (url: string) => Response | null = () => null) {
   let calls = 0;
+  const samples = pageAuditTargets().filter(t => t.content);
   const fetchFn: typeof fetch = async input => {
     calls++;
     const url = String(input);
     const o = overrides(url);
     if (o) return o;
     const { host } = new URL(url);
+    const legacy = samples.find(t => t.content?.previousUrl === url);
+    if (legacy) return Response.redirect(legacy.url, 301);
     if (url.endsWith("/robots.txt")) return new Response(`User-agent: *\nSitemap: https://${host}/sitemap.xml\n`, { headers: { "content-type": "text/plain" } });
     if (url.endsWith("/sitemap.xml")) return new Response(`<urlset><url><loc>https://${host}/</loc></url></urlset>`, { headers: { "content-type": "application/xml" } });
     if (url.endsWith("/og.jpg")) return new Response("img", { headers: { "content-type": "image/jpeg" } });
-    return new Response(goodHtml.replaceAll("kaogu.example.com", host), { headers: { "content-type": "text/html; charset=utf-8" } });
+    const html = goodHtml.replace('href="https://kaogu.example.com/"', `href="${url}"`).replaceAll("kaogu.example.com", host);
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
   };
   return { fetchFn, calls: () => calls, reset: () => { calls = 0; } };
 }
@@ -295,17 +300,39 @@ describe("page audit subrequest budget", () => {
     const shards = pageAuditShards();
     for (let i = 0; i < shards.length; i++) {
       stub.reset();
-      await runPageAudit(env, stub.fetchFn, i);
-      const sites = shards[i].filter(t => !t.exception.notASite).length;
-      // Equality on the fetch count proper; the redirect allowance in
-      // pageTargetCost is headroom for hops a stub cannot produce.
-      expect(stub.calls(), `shard ${i}`).toBe(sites * PAGE_AUDIT_FETCHES);
+      let batches = 0;
+      const counting = new Proxy(env.DB, {
+        get(target, prop) {
+          if (prop === "batch") return (queries: D1PreparedStatement[]) => { batches++; return target.batch(queries); };
+          const value = Reflect.get(target, prop);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+      });
+      await runPageAudit({ ...env, DB: counting }, stub.fetchFn, i);
+      expect(batches).toBe(shards[i].length);
+      expect(batches).toBeLessThan(50); // also leave room for source_runs
+      const sites = shards[i].filter(t => !t.exception.notASite && !t.content);
+      const articles = shards[i].filter(t => t.content);
+      const legacy = articles.filter(t => t.content?.previousUrl);
+      expect(stub.calls(), `shard ${i}`).toBe(sites.length * PAGE_AUDIT_FETCHES + articles.length + legacy.length);
       expect(stub.calls(), `shard ${i}`).toBeLessThanOrEqual(shards[i].reduce((n, t) => n + pageTargetCost(t), 0));
     }
   });
 });
 
 describe("collectPageAuditInput", () => {
+  it("shares the homepage's two-hop allowance across probes, including redirects racing in parallel", async () => {
+    const stub = fleetStub(url => url.endsWith("/og.jpg") || url.endsWith("/sitemap.xml")
+      ? new Response(null, { status: 302, headers: { location: new URL(url).pathname } })
+      : null);
+    const input = await collectPageAuditInput(TARGET, stub.fetchFn);
+    expect(stub.calls()).toBe(PAGE_AUDIT_FETCHES + REDIRECT_ALLOWANCE);
+    expect(input.sitemap?.error).toContain("budget exhausted");
+    expect(input.ogImage?.error).toContain("budget exhausted");
+    expect(byId(input)["seo-sitemap"].status).toBe("na");
+    expect(byId(input)["seo-og-image"].status).toBe("na");
+  });
+
   it("follows the robots.txt Sitemap: line, on the page's own origin", async () => {
     const seen: string[] = [];
     const stub = fleetStub(url => {

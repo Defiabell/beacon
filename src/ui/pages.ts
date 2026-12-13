@@ -40,7 +40,13 @@ const CHECK_LABELS: Record<string, string> = {
   "seo-og-image": "og:image 是真图",
   "seo-jsonld": "JSON-LD 可解析",
   "seo-text": "服务端 HTML 有可见文字",
-  "seo-sitemap": "sitemap 干净"
+  "seo-sitemap": "sitemap 干净",
+  "seo-content-status": "服务端 HTML 含正文",
+  "seo-content-canonical": "canonical 指向当前页面",
+  "seo-content-title": "正文主标题只出现一次",
+  "seo-content-copy": "正文没有重复段落",
+  "seo-content-draft": "没有待定稿提示",
+  "seo-content-redirect": "旧址一步永久跳到原文"
 };
 
 function sourceLabel(s: string): string {
@@ -1251,13 +1257,15 @@ const TIP_REFERRERS = 3;
 function pageAuditCard(groups: SiteDetail["pageAudit"]): string {
   if (groups.length === 0) return "";
   const all = groups.flatMap(g => g.results);
+  const sampled = groups.filter(g => g.results.some(r => r.checkId.startsWith("seo-content-"))).length;
+  const scope = sampled ? `抽查 ${sampled} 个正文页${groups.length > sampled ? "，并检查首页与 sitemap" : ""}` : "检查首页与 sitemap";
   const fail = all.filter(a => a.status === "fail").length;
   const lists = groups
-    .map(g => (groups.length > 1 ? `<p class="sec-cap">${esc(g.key)}</p>` : "") + `<ul class="audit">${g.results.map(renderAuditItem).join("")}</ul>`)
+    .map(g => (groups.length > 1 || sampled ? `<p class="sec-cap"><a href="https://${esc(g.key)}/">${esc(g.key)}</a></p>` : "") + `<ul class="audit">${g.results.map(renderAuditItem).join("")}</ul>`)
     .join("");
   return `<section class="card">
 <h2>${icon("todos")}页面体检</h2>
-<p class="sub">首页与 sitemap 每天检查一次 · ${all.length} 项检查 · ${fail} 项待修</p>
+<p class="sub">每天${scope} · ${all.length} 项检查 · ${fail} 项待修</p>
 ${auditMeter(all)}
 ${lists}
 </section>`;

@@ -71,10 +71,11 @@ export interface BeaconConfig {
   canonicalOrigin?: string;
   // Absolute URL of the image link previews show (og:image). Omit for none.
   ogImage?: string;
-  // See PageAuditException. Which pages are audited at all is derived, not
-  // listed: every zone-level host plus every project homepage (pageAuditTargets
-  // in src/audit/page-run.ts).
+  // Homepage exceptions. Targets come from zone hosts and project homepages.
   pageAudit: Record<string, PageAuditException>;
+  // Selected articles on those sites. Optionally verify the same paths on a
+  // previous host still redirect directly to the articles.
+  contentSamples?: Record<string, { paths: string[]; previousHost?: string }>;
 }
 export const CONFIG: BeaconConfig = {
   githubUser: "Defiabell",
@@ -92,6 +93,18 @@ export const CONFIG: BeaconConfig = {
     // canonical https://defiabell.com/ (set 2026-10-20) and robots pointing at
     // the apex sitemap. Pointing elsewhere is the point, not a defect.
     "island.defiabell.com": { canonicalHost: "defiabell.com" }
+  },
+  contentSamples: {
+    "mythmesh.defiabell.com": {
+      paths: [
+        "/themes/shanhaijing/chenghuang/", "/themes/shanhaijing/qiongqi/", "/themes/shanhaijing/dangkang/",
+        "/themes/xiyouji/erlangshen/", "/themes/xiyouji/shawujing/"
+      ]
+    },
+    "chronicle.defiabell.com": {
+      paths: ["/e/pp-luxun-nahan/", "/e/f-bianyifang/", "/e/c-castiglione-1715/", "/c/kaifeng/"],
+      previousHost: "fangzhi.defiabell.com"
+    }
   },
   projects: [
     // Build artifacts only (source lives in the private nightide-src); the
@@ -139,9 +152,9 @@ export const CONFIG: BeaconConfig = {
         // Added 2026-11-19: 烟花 (private repo Defiabell/yanhua, Pages project yanhua).
         "fireworks.defiabell.com",
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
-        "campfire.defiabell.com"
-        // 2026-12-05: the last five pinyin hosts got English names too (breathe, relics, translate
-        // above; chronicle and rain, like fangzhi and tingyu before them, are not listed). From
+        "campfire.defiabell.com",
+        "chronicle.defiabell.com", "rain.defiabell.com"
+        // 2026-12-05: the last five pinyin hosts got English names too. From
         // 2026-12-08 fangzhi, tingyu, kaogu and fanyi 301 to the new hosts through
         // `subdomain-redirects` like the fifteen below; yixi still serves the same pages as
         // breathe (iOS Shortcuts call it directly) and canonicalises to it.

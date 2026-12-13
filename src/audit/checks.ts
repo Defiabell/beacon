@@ -281,10 +281,8 @@ export function runRepoChecks(input: RepoAuditInput): CheckResult[] {
 // particular readme-links does NOT interpolate the broken-link list (that
 // list lives in the CheckResult.detail instead, rendered on the project page).
 // A title that varied with run-specific data (like the broken-link set) would
-// defeat both the todos_unique index's dedup (src/db.ts's insertTodoIfNew) —
-// a different link set would look like a brand-new todo instead of the same
-// recurring one — and closeTodoByTitle's auto-close in src/audit/run.ts, which
-// matches the fail-run's title against the later pass-run's title verbatim.
+// defeat both deduplication and auto-close in src/db.ts's upsertAuditResults,
+// which matches the failing title against a later passing one verbatim.
 export function todoTitle(checkId: string, input: RepoAuditInput): string {
   switch (checkId) {
     case "description":
@@ -293,7 +291,7 @@ export function todoTitle(checkId: string, input: RepoAuditInput): string {
       return `给 ${input.project} 加至少 3 个 topics 标签`;
     // One title for both failure modes (no file, and a file GitHub can't
     // identify). Branching the wording on input.meta would make the title a
-    // function of current state, and insertTodoIfNew/closeTodoByTitle key on
+    // function of current state, and upsertAuditResults keys on
     // the title — a repo moving between the two states would then orphan its
     // old open todo instead of closing it.
     case "license":

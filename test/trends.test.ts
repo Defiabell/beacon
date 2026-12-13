@@ -385,6 +385,27 @@ describe("site page", () => {
     expect(html).not.toContain("topics ≥ 3 个");
   });
 
+  it("counts only active samples on the site page", async () => {
+    const host = "mythmesh.defiabell.com";
+    const path = CONFIG.contentSamples![host].paths[0];
+    const checkedAt = "2027-03-10T01:55:00Z";
+    await db.upsertAuditResults(env.DB, host + "/e/retired", [
+      { checkId: "seo-content-title", status: "pass", priority: 2, detail: "retired" }
+    ], checkedAt);
+    const page = async () => renderSite((await buildSiteDetail(env, host, 7, TODAY))!, false);
+    expect(await page()).not.toContain("页面体检");
+    await db.upsertAuditResults(env.DB, host + path.slice(0, -1), [
+      { checkId: "seo-content-title", status: "fail", priority: 2, detail: "<h1> twice" }
+    ], checkedAt);
+    const withContent = await page();
+    expect(withContent).toContain("抽查 1 个正文页");
+    expect(withContent).toContain(`<a href="https://${host}${path}">`);
+    expect(withContent).not.toContain("retired");
+    expect(withContent).toContain("正文主标题只出现一次");
+    expect(withContent).toContain("&lt;h1&gt; twice");
+    expect(withContent).not.toMatch(/<script(?![^>]*application\/ld\+json)/i);
+  });
+
   it("GET /s/:host and /api/site/:host serve a recorded site", async () => {
     const yesterday = windowDates(new Date().toISOString().slice(0, 10), 1)[0];
     await db.upsertSiteDaily(env.DB, [{ site: "live.test", date: yesterday, pageviews: 3, visitors: 2 }]);
