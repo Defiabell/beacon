@@ -156,7 +156,8 @@ export const CONFIG: BeaconConfig = {
         // Added 2026-11-19: 一堆火 (private repo Defiabell/huo, Pages project huo; was demo-fire.pages.dev).
         "campfire.defiabell.com",
         "chronicle.defiabell.com", "rain.defiabell.com",
-        "glyphs.defiabell.com", "kin.defiabell.com", "homeward.defiabell.com"
+        "glyphs.defiabell.com", "kin.defiabell.com", "homeward.defiabell.com",
+        "minute.defiabell.com", "vision.defiabell.com", "illusion.defiabell.com", "sky.defiabell.com"
         // 2026-12-05: the last five pinyin hosts got English names too. From
         // 2026-12-08 fangzhi, tingyu, kaogu and fanyi 301 to the new hosts through
         // `subdomain-redirects` like the fifteen below; yixi still serves the same pages as
