@@ -50,6 +50,11 @@ describe("scheduled collection budgets", () => {
     SEO_MINUTES.forEach((minute, auditShard) => {
       expect(scheduledCollection(COLLECT_CRON, +day + minute * 60000 + 4117)).toEqual({ sources: ["seo"], auditShard });
     });
+    const previous = "0,10,20,30,35,40,45,50,55 1 * * *";
+    for (const m of [35, 45, 55]) {
+      expect(scheduledCollection(previous, +day + m * 60000)).toEqual(scheduledCollection(COLLECT_CRON, +day + m * 60000));
+    }
+    expect(() => scheduledCollection(previous, +day + 25 * 60000)).toThrow("Unknown collection schedule");
     for (const minute of [0, 10, 20, 30, 40, 50]) {
       expect(scheduledCollection("0,10,20,30,40,50 1 * * *", +day + minute * 60000))
         .toEqual(scheduledCollection(COLLECT_CRON, +day + minute * 60000));
