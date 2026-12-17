@@ -29,6 +29,13 @@ function failures(input: PageAuditInput): string[] {
 }
 
 describe("article sampling", () => {
+  it("audits each of the four new web editions once at its canonical root", () => {
+    for (const name of ["minute", "vision", "illusion", "sky"]) {
+      const host = name + ".defiabell.com";
+      expect(targets.filter(t => t.key === host).map(t => t.url)).toEqual([`https://${host}/`]);
+    }
+  });
+
   it("derives same-path migration probes only for explicit, deduplicated articles on audited sites", () => {
     for (const host of ["chronicle.defiabell.com", "rain.defiabell.com"]) {
       expect(targets.find(t => t.key === host)?.url).toBe(`https://${host}/`);
