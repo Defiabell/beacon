@@ -398,8 +398,8 @@ describe("runPageAudit todo lifecycle", () => {
   });
 
   it("a host with two audited pages lists both on its site page", async () => {
-    const shard = shardOf("defiabell.github.io/nightide");
-    await runPageAudit(env, fleetStub().fetchFn, shard);
+    const shards = new Set(["nightide", "day-monitor"].map(path => shardOf("defiabell.github.io/" + path)));
+    for (const shard of shards) await runPageAudit(env, fleetStub().fetchFn, shard);
     const groups = await db.listPageAuditResults(env.DB, "defiabell.github.io");
     expect(groups.map(g => g.key)).toEqual(["defiabell.github.io/day-monitor", "defiabell.github.io/nightide"]);
     // Prefix match is per path segment, not per character.
