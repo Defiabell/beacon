@@ -1,3 +1,5 @@
+import { gamesRoute } from "./games/http";
+import { collectGames } from "./games/collect";
 import { runDailyCollect } from "./collect/run";
 import { scheduledCollection } from "./schedule";
 import type { Env } from "./types";
@@ -134,6 +136,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       const path = new URL(req.url).pathname;
+      if (path === "/games" || path === "/api/admin/games") return await gamesRoute(req, env);
 
       // Edge caching via the Cache API: only for GET on public paths — never
       // /api/admin/* or /ui/* (writes, and reads would leak nothing public
@@ -202,7 +205,11 @@ export default {
     }
   },
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const { sources, auditShard } = scheduledCollection(event.cron, event.scheduledTime);
+    const { sources, auditShard, games } = scheduledCollection(event.cron, event.scheduledTime);
+    if (games) {
+      ctx.waitUntil(collectGames(env, new Date(event.scheduledTime)));
+      return;
+    }
     ctx.waitUntil(
       runDailyCollect(env, new Date(event.scheduledTime), undefined, sources, auditShard).then(
         () => undefined

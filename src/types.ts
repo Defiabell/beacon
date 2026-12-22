@@ -2,6 +2,8 @@ export interface Env {
   DB: D1Database;
   GITHUB_TOKEN: string;
   ADMIN_TOKEN: string;
+  GAME_IMPORT_TOKEN?: string;
+  ITCH_API_KEY?: string;
   GOATCOUNTER_SITE?: string;   // GoatCounter site code，如 "defiabell"
   GOATCOUNTER_TOKEN?: string;
   // Cloudflare GraphQL analytics — reads this account's own Worker request
