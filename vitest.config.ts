@@ -4,6 +4,7 @@ export default defineWorkersConfig(async () => {
   const migrations = await readD1Migrations("./migrations");
   return {
     test: {
+      include: ["test/**/*.test.ts"],
       setupFiles: ["./test/apply-migrations.ts"],
       poolOptions: {
         workers: {

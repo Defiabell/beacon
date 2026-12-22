@@ -17,7 +17,7 @@ import { CONFIG, isZoneSite, siteFor } from "../config";
 import { page, esc } from "./layout";
 import { dayChart, hasGaps, icon, rankList, sparkBars, statTile, sumOrNull, windowDeltaPct, fmtInt, fmtDay, type ChartMarker, type RankRow } from "./charts";
 
-type NavKey = "overview" | "trends" | "matrix" | "todos" | "posts" | "impact" | null;
+type NavKey = "games" | "overview" | "trends" | "matrix" | "todos" | "posts" | "impact" | null;
 
 const SOURCE_LABELS: Record<string, string> = { audit: "体检", matrix: "矩阵", manual: "手动" };
 const SOURCE_NAMES: Record<string, string> = { github: "GitHub", posts: "帖子", goatcounter: "GoatCounter", cloudflare: "Cloudflare", audit: "体检", seo: "页面体检" };
@@ -72,14 +72,14 @@ function authLink(authed: boolean): string {
 // builds its own header rather than calling this.
 const LOGO = `<span class="logo">${icon("beacon", 16)}beacon</span>`;
 
-function navHeader(active: NavKey, authed: boolean): string {
+export function navHeader(active: NavKey, authed: boolean): string {
   const link = (href: string, label: string, key: NavKey & string) =>
     `<a${key === active ? ' class="active"' : ""} href="${href}">${icon(key, 15)}${label}</a>`;
   return (
     `<header>${LOGO}<nav>` +
     `${link("/", "总览", "overview")}${link("/trends", "趋势", "trends")}${link("/matrix", "渠道矩阵", "matrix")}` +
     `${link("/todos", "待办", "todos")}${link("/posts", "帖子", "posts")}${link("/impact", "效果", "impact")}` +
-    `${authLink(authed)}` +
+    `${authed ? link("/games", "游戏经营", "games") : ""}${authLink(authed)}` +
     `</nav></header>`
   );
 }

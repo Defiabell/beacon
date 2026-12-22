@@ -2,7 +2,7 @@ import type { SourceName } from "./collect/run";
 
 // Each minute retains its own invocation budget while sharing one trigger.
 // Keep the minute list in sync with wrangler.toml.
-export const COLLECT_CRON = "0,10,20,25,30,35,40,45,50,55 1 * * *";
+export const COLLECT_CRON = "0,5,10,20,25,30,35,40,45,50,55 1 * * *";
 // Three audit shards since the well-known-files check (2026-11-01) pushed the
 // per-project cost to 12–13 subrequests: shard 0 is exactly 50, shard 2 has
 // room for two more projects before a fourth minute is needed.
@@ -15,7 +15,7 @@ export const SEO_MINUTES: readonly number[] = [35, 45, 55, 25];
 // Previous expressions, accepted at their original slots while a trigger
 // change propagates. The five-minute one carried audit shards 0/1 as well;
 // the six-minute one all three audit shards and no SEO slots.
-const LEGACY_COLLECT_CRONS = new Set(["0,10,20,30,35,40,45,50,55 1 * * *", "0,10,20 1 * * *", "0,10,20,30,40 1 * * *", "0,10,20,30,40,50 1 * * *"]);
+const LEGACY_COLLECT_CRONS = new Set(["0,10,20,25,30,35,40,45,50,55 1 * * *", "0,10,20,30,35,40,45,50,55 1 * * *", "0,10,20 1 * * *", "0,10,20,30,40 1 * * *", "0,10,20,30,40,50 1 * * *"]);
 const COLLECT_GROUPS: Record<number, SourceName[]> = {
   0: ["github"],
   10: ["posts"],
@@ -24,7 +24,7 @@ const COLLECT_GROUPS: Record<number, SourceName[]> = {
 
 // `auditShard` is the shard index for whichever audit the slot runs: the repo
 // audit for an AUDIT_MINUTES slot, the page audit for a SEO_MINUTES slot.
-export function scheduledCollection(cron: string, scheduledTime: number): { sources: SourceName[]; auditShard: number } {
+export function scheduledCollection(cron: string, scheduledTime: number): { sources: SourceName[]; auditShard: number; games?: true } {
   // Cloudflare delivers scheduledTime with a few seconds of jitter past the
   // minute (observed hh:mm:04 in production), so route on the containing
   // minute rather than demanding an exact :00.000 timestamp.
@@ -32,6 +32,7 @@ export function scheduledCollection(cron: string, scheduledTime: number): { sour
   const minute = scheduled.getUTCMinutes();
   const validTime = Number.isFinite(scheduledTime) && scheduledTime >= 0 && scheduled.getUTCHours() === 1;
   if (validTime) {
+    if (cron === COLLECT_CRON && minute === 5) return { sources: [], auditShard: 0, games: true };
     // Accept the previous expressions during Cron Trigger propagation, but
     // only at their original UTC slots. Never route using actual start time.
     const auditShard = AUDIT_MINUTES.indexOf(minute);
